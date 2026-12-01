@@ -86,6 +86,24 @@ object Calc {
         return Result(cost / total, amount, f, total, cost)
     }
 
+    data class SellResult(
+        val amount: Double,
+        val cost: Double,
+        val gross: Double,
+        val fee: Double,
+        val tax: Double,
+        val net: Double,
+    )
+
+    /** 現在賣出：毛損益 = 賣出金額 − 持股成本；淨損益再扣賣出手續費與證交稅。 */
+    fun sell(shares: Double, avg: Double, price: Double, disc: Double, taxRate: Double): SellResult {
+        val amount = price * shares
+        val cost = avg * shares
+        val fee = maxOf(1.0, Math.round(amount * 0.001425 * disc / 10.0).toDouble())
+        val tax = Math.floor(amount * taxRate)
+        return SellResult(amount, cost, amount - cost, fee, tax, amount - cost - fee - tax)
+    }
+
     /** 要買幾股才能讓均價達到目標；無法達成回傳 null。 */
     fun sharesForTarget(s0: Double, a0: Double, p: Double, t: Double, on: Boolean, disc: Double): Long? {
         val down = a0 > t && p < t

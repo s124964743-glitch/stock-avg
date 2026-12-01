@@ -116,10 +116,13 @@ fun App(tick: Int, resumed: Boolean) {
     var open by remember { mutableStateOf(Quotes.marketOpen()) }
     var lastOk by remember { mutableStateOf(0L) }
     var follow by rememberSaveable { mutableStateOf(true) }
+    var sellP by rememberSaveable { mutableStateOf("") }
+    var sellFollow by rememberSaveable { mutableStateOf(true) }
 
     fun pick(h: Holding) {
         if (selKey != h.key) {
             follow = true
+            sellFollow = true
             s1Edited = false
         }
         selKey = h.key
@@ -183,6 +186,9 @@ fun App(tick: Int, resumed: Boolean) {
     }
     LaunchedEffect(live?.price, follow, selKey) {
         if (follow && live != null) p1 = plain(live.price)
+    }
+    LaunchedEffect(live?.price, sellFollow, selKey) {
+        if (sellFollow && live != null) sellP = plain(live.price)
     }
 
     fun startImport() {
@@ -283,6 +289,60 @@ fun App(tick: Int, resumed: Boolean) {
                     Text("✕", color = Color.White.copy(alpha = 0.72f), fontSize = 16.sp,
                         modifier = Modifier.clickable { delKey = h.key; dlg = "del" }.padding(10.dp))
                 }
+            }
+        }
+
+        // ---- 賣出試算 ----
+        Glass(Modifier.fillMaxWidth()) {
+            Text("賣出試算", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            if (selH != null) {
+                Text(
+                    "${selH.title}　持有 ${String.format(Locale.US, "%,d", selH.shares)} 股　均價 ${f2(selH.avg)}",
+                    color = Color.White.copy(alpha = 0.84f), fontSize = 13.sp,
+                )
+            } else {
+                Text("請先點選上方的持股", color = Color.White.copy(alpha = 0.84f), fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            GField("賣出價格（現價）", sellP, { sellP = it; sellFollow = false }, Modifier.fillMaxWidth())
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        sellFollow = !sellFollow
+                        if (sellFollow && live != null) sellP = plain(live.price)
+                    }
+                    .padding(top = 8.dp, bottom = 2.dp),
+            ) {
+                Text(
+                    if (sellFollow) "● 跟隨即時價" + (if (live != null) "　" + f2(live.price) else "")
+                    else "○ 手動價格（點此改回跟隨即時價）",
+                    color = if (sellFollow) Good else Color.White.copy(alpha = 0.84f), fontSize = 13.sp,
+                )
+            }
+            val sp = sellP.d()
+            if (selH != null && sp != null && sp > 0) {
+                val taxRate = if (selH.code.startsWith("00")) 0.001 else 0.003
+                val q = Calc.sell(S0, A0, sp, D, taxRate)
+                val win = q.net >= 0
+                val sgn = { v: Double -> (if (v >= 0) "+" else "−") + f0(Math.abs(v)) }
+                Spacer(Modifier.height(12.dp))
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (win) "現在賣出可賺" else "現在賣出會賠", color = Color.White.copy(alpha = 0.84f), fontSize = 13.sp)
+                    Text(sgn(q.net), fontSize = 44.sp, fontWeight = FontWeight.Bold, color = if (win) Up else Down)
+                    if (q.cost > 0) {
+                        Text(
+                            "報酬率 " + (if (win) "+" else "−") + String.format(Locale.US, "%.2f", Math.abs(q.net) / q.cost * 100) + "%",
+                            color = if (win) Up else Down, fontSize = 14.sp,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                KV("賣出金額", f0(q.amount))
+                KV("持股成本", f0(q.cost))
+                KV("毛損益（未扣費用）", sgn(q.gross))
+                KV("手續費（${disc}折）", "−" + f0(q.fee))
+                KV("證交稅（" + (if (taxRate < 0.002) "0.1" else "0.3") + "%）", "−" + f0(q.tax))
             }
         }
 
